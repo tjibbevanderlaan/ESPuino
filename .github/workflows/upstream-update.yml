@@ -1,0 +1,189 @@
+# Fetches the latest ESPuino version from the upstream repository every week.
+#
+#   master           exact copy of biologist79/ESPuino master, never commit here
+#   custom-firmware  our own version (default branch), build the firmware from here
+#   upstream-update  helper branch for the pull request, managed by this workflow
+#
+# One-time GitHub settings:
+#   - custom-firmware is the default branch: GitHub only runs schedules from there
+#   - Settings > Actions > General: "Allow GitHub Actions to create and approve pull requests"
+#   - a deploy key with write access, its private key stored as secret SYNC_DEPLOY_KEY: the
+#     regular GITHUB_TOKEN may not push commits that change files in .github/workflows
+#
+# Always merge the pull request with "Create a merge commit". After a squash or rebase git does
+# not see the update as merged, so the same changes (and conflicts) keep coming back.
+name: upstream-update
+run-name: Fetch ESPuino update
+on:
+  schedule:
+    - cron: "17 5 * * 1" # Monday 05:17 UTC
+  workflow_dispatch: # a manual run always builds, even without an update
+
+permissions: {}
+
+concurrency:
+  group: upstream-update
+
+env:
+  UPSTREAM_URL: https://github.com/biologist79/ESPuino.git
+  UPDATE_BRANCH: upstream-update
+
+jobs:
+  sync:
+    name: Sync with upstream
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      update: ${{ steps.sync.outputs.update }}
+      conflict: ${{ steps.sync.outputs.conflict }}
+      sha: ${{ steps.sync.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: custom-firmware
+          fetch-depth: 0
+          ssh-key: ${{ secrets.SYNC_DEPLOY_KEY }} # if empty, checkout uses GITHUB_TOKEN
+
+      - name: Update master and upstream-update
+        id: sync
+        run: |
+          git fetch --no-tags "$UPSTREAM_URL" +refs/heads/master:refs/remotes/upstream/master
+          sha=$(git rev-parse upstream/master)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+          # Deliberately no --force: stop here if master has commits of its own.
+          if ! git push origin "$sha:refs/heads/master"; then
+            echo "::error::Could not update master. Check that the secret SYNC_DEPLOY_KEY exists, that the deploy key has write access and that master has no commits of its own."
+            exit 1
+          fi
+
+          if git merge-base --is-ancestor "$sha" origin/custom-firmware; then
+            echo "::notice::custom-firmware already contains the latest ESPuino version."
+            echo "update=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Do not overwrite our own commits on the helper branch, such as a resolved conflict.
+          branch="refs/remotes/origin/$UPDATE_BRANCH"
+          if git show-ref --verify --quiet "$branch" \
+            && ! git merge-base --is-ancestor "$branch" "$sha" \
+            && ! git merge-base --is-ancestor "$branch" origin/custom-firmware; then
+            echo "::warning::$UPDATE_BRANCH has commits of its own. Merge the open pull request first, the new update follows after that."
+            echo "update=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git push --force origin "$sha:refs/heads/$UPDATE_BRANCH"
+          echo "update=true" >> "$GITHUB_OUTPUT"
+
+          code=0
+          git merge-tree --write-tree --name-only origin/custom-firmware "$sha" || code=$?
+          case $code in
+            0) echo "conflict=false" >> "$GITHUB_OUTPUT" ;;
+            1) echo "conflict=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$code" ;;
+          esac
+
+  # Runs upstream code, so no write access and no secrets.
+  build:
+    name: Build firmware (complete)
+    needs: sync
+    if: needs.sync.outputs.conflict != 'true' && (needs.sync.outputs.update == 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: custom-firmware
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge the update into custom-firmware
+        if: needs.sync.outputs.update == 'true'
+        env:
+          SHA: ${{ needs.sync.outputs.sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --no-edit "$SHA"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the firmware
+        run: |
+          # Same PlatformIO version as upstream, it has to match the ESP32 platform in platformio.ini.
+          version=$(grep -oP 'platformio==\K[0-9.]+' .github/workflows/firmware-builds.yml | head -n 1)
+          pip install -U setuptools "platformio==$version"
+          platformio run -e complete
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-complete
+          path: .pio/build/complete/*.bin
+
+  pull-request:
+    name: Pull request
+    needs: [sync, build]
+    if: ${{ !cancelled() && needs.sync.result == 'success' && needs.sync.outputs.update == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: custom-firmware
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Open or refresh the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.sync.outputs.sha }}
+          CONFLICT: ${{ needs.sync.outputs.conflict }}
+          BUILD: ${{ needs.build.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$CONFLICT" = true ]; then
+            state=failure
+            result="Conflicts with our own changes, not built"
+          elif [ "$BUILD" = success ]; then
+            state=success
+            result="Firmware for Complete builds"
+          else
+            state=failure
+            result="Firmware for Complete does not build"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" --silent \
+            -f state="$state" -f context="upstream-update" -f description="$result" -f target_url="$RUN_URL"
+
+          # In a code block, so upstream @names and #numbers cause no notifications or wrong links.
+          {
+            echo "**$result.** [View the run]($RUN_URL)"
+            echo
+            echo "Merge with **Create a merge commit**, not with squash or rebase."
+            echo
+            echo "Before merging, read the [ESPuino changelog](https://github.com/biologist79/ESPuino/blob/master/changelog.md)."
+            echo
+            echo "New in this update ($(git rev-list --count --no-merges "origin/custom-firmware..$SHA") commits, at most 100 shown):"
+            echo
+            echo "~~~~text"
+            git log --no-merges --max-count=100 --date=short --format='%ad %h %s' "origin/custom-firmware..$SHA"
+            echo "~~~~"
+          } > "$RUNNER_TEMP/body.md"
+
+          title="Update ESPuino to $(git show -s --date=short --format=%cd "$SHA")"
+          number=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=custom-firmware&head=$GITHUB_REPOSITORY_OWNER:$UPDATE_BRANCH" --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .html_url \
+              -f title="$title" -F body=@"$RUNNER_TEMP/body.md"
+          elif ! gh api "repos/$GITHUB_REPOSITORY/pulls" --jq .html_url \
+            -f title="$title" -f base=custom-firmware -f head="$UPDATE_BRANCH" -F body=@"$RUNNER_TEMP/body.md"; then
+            echo "::error::Could not open the pull request. Enable 'Allow GitHub Actions to create and approve pull requests' under Settings > Actions > General."
+            exit 1
+          fi
