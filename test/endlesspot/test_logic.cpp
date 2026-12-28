@@ -97,7 +97,7 @@ static void testVolume() {
 
 struct Jog {
 	EndlessPotJog jog {
-		EndlessPotJog::Config {8.0f, 42.0f, 2.0f, 60.0f, 2.5f}
+		EndlessPotJog::Config {8.0f, 32.0f, 2.0f, 60.0f, 2.5f}
 	  };
 	EndlessPotTracker tracker;
 	float rest; // electrical angle of the neutral position
@@ -125,19 +125,19 @@ static void testJog() {
 	Jog full;
 	full.run(500, 0.0f);
 	CHECK(!full.jog.isActive() && full.seconds == 0);
-	full.run(2000, 45.0f);
+	full.run(2000, 35.0f);
 	CHECK(full.jog.getSpeed() == 60.0f && full.seconds > 105 && full.seconds < 120);
 	full.run(500, 2.0f); // spring doesn't return exactly
 	CHECK(!full.jog.isActive());
 	const int before = full.seconds;
 	full.run(60000, 2.0f);
 	CHECK(full.seconds == before);
-	full.run(2000, -45.0f); // same speed backwards, although playback continues in between
+	full.run(2000, -35.0f); // same speed backwards, although playback continues in between
 	CHECK(full.jog.getSpeed() == -60.0f && before - full.seconds > 108 && before - full.seconds < 124);
 
 	// Speed rises slowly at first: halfway there's far less than half of the speed
 	float previous = 0.0f;
-	for (int deflection = 10; deflection <= 45; deflection += 5) {
+	for (int deflection = 10; deflection <= 35; deflection += 5) {
 		Jog curve;
 		curve.run(500, 0.0f);
 		curve.run(1000, deflection);
@@ -145,7 +145,7 @@ static void testJog() {
 		previous = curve.jog.getSpeed();
 		if (deflection == 10) {
 			CHECK(previous < 2.5f);
-		} else if (deflection == 25) {
+		} else if (deflection == 20) {
 			CHECK(previous > 9.0f && previous < 15.0f);
 		}
 	}
@@ -156,7 +156,7 @@ static void testJog() {
 			Jog jog(rest);
 			jog.run(500, 0.0f);
 			CHECK(!jog.jog.isActive());
-			jog.run(1000, 45.0f * direction);
+			jog.run(1000, 35.0f * direction);
 			CHECK(jog.jog.getSpeed() * direction > 55.0f);
 			jog.run(500, 0.0f);
 			CHECK(!jog.jog.isActive());
