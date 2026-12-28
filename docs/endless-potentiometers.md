@@ -40,7 +40,7 @@ Pins of the potentiometer from left to right, looking at the shaft with the pins
 | --- | --- | --- |
 | `endlessPotDegreesPerStep` | 15 | volume: degrees per step |
 | `endlessPotJogDeadzone` | 8 | jog: deflection in degrees that starts winding |
-| `endlessPotJogFullDeflection` | 42 | jog: deflection in degrees for maximum speed |
+| `endlessPotJogTravel` | 35 | jog: deflection in degrees at the end stop of the enclosure; maximum speed is reached 3 degrees before it |
 | `endlessPotJogMinSpeed` | 2 | jog: speed at the edge of the deadzone |
 | `endlessPotJogMaxSpeed` | 60 | jog: speed at full deflection |
 | `endlessPotJogCurve` | 2.5 | jog: 1 is linear; the higher, the longer it stays slow |
@@ -49,9 +49,9 @@ Pins of the potentiometer from left to right, looking at the shaft with the pins
 
 Speeds are multiples of the normal playback speed, so 60 means one minute per second. The defaults result in:
 
-| Deflection | 10° | 20° | 30° | 42° and more |
-| --- | --- | --- | --- | --- |
-| Speed | 2x | 6x | 22x | 60x |
+| Deflection | 10° | 15° | 20° | 25° | 32° and more |
+| --- | --- | --- | --- | --- | --- |
+| Speed | 2x | 5x | 12x | 26x | 60x |
 
 The position of the jog at boot is taken as neutral. If it is held at that moment, this corrects itself once the knob hasn't moved for two minutes.
 

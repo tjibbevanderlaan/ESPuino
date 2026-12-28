@@ -25,7 +25,8 @@ constexpr float endlessPotDegreesPerStep = 15.0f;		// Volume: rotation per step 
 // Winding speed of the jog, as a multiple of the normal playback speed:
 // minSpeed + (maxSpeed - minSpeed) * (deflection ^ curve), with deflection = 0 (edge of the deadzone) ... 1 (full)
 constexpr float endlessPotJogDeadzone = 8.0f;			// Deflection in degrees that starts winding
-constexpr float endlessPotJogFullDeflection = 42.0f;	// Deflection in degrees for maximum speed (a bit less than the end stop at 45)
+constexpr float endlessPotJogTravel = 35.0f;			// Deflection in degrees at the end stop, as given by the enclosure
+constexpr float endlessPotJogFullDeflection = endlessPotJogTravel - 3.0f;	// Maximum speed: a bit before the end stop, so that it's always reached
 constexpr float endlessPotJogMinSpeed = 2.0f;			// Speed at the edge of the deadzone
 constexpr float endlessPotJogMaxSpeed = 60.0f;			// Speed at full deflection (60 => one minute per second)
 constexpr float endlessPotJogCurve = 2.5f;				// 1 = linear; the higher, the longer it stays slow
