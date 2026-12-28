@@ -10,6 +10,8 @@
 #include "Button.h"
 #include "Cmd.h"
 #include "Common.h"
+#include "DipSwitch.h"
+#include "EndlessPot.h"
 #include "Ftp.h"
 #include "HallEffectSensor.h"
 #include "IrReceiver.h"
@@ -180,6 +182,7 @@ void setup() {
 		// Peripherals are up now, safe to start the scanning task deferred above.
 		Rfid_StartTask();
 	}
+	EndlessPot_Init();
 	RotaryEncoder_Init();
 	Bluetooth_Init();
 	Wlan_Init();
@@ -230,11 +233,13 @@ void loop() {
 		// bluetooth headset mode
 		Bluetooth_Cyclic();
 	}
+	EndlessPot_Cyclic();
 	RotaryEncoder_Cyclic();
 	Ftp_Cyclic();
 	AudioPlayer_Cyclic();
 	Battery_Cyclic();
 	Button_Cyclic();
+	DipSwitch_Cyclic();
 	System_Cyclic();
 	Rfid_PreferenceLookupHandler();
 
