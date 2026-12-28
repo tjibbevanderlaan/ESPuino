@@ -85,6 +85,8 @@ jobs:
           esac
 
   # Runs upstream code, so no write access and no secrets.
+  # Do not set persist-credentials: false on actions/checkout: that step then fails, because
+  # upstream has a submodule entry (lib/ESP32-audioI2S) without a .gitmodules file.
   build:
     name: Build firmware (complete)
     needs: sync
@@ -98,7 +100,6 @@ jobs:
         with:
           ref: custom-firmware
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Merge the update into custom-firmware
         if: needs.sync.outputs.update == 'true'
@@ -139,7 +140,6 @@ jobs:
         with:
           ref: custom-firmware
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Open or refresh the pull request
         env:
