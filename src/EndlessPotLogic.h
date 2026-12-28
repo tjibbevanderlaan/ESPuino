@@ -92,28 +92,22 @@ private:
 	float rotation = 0.0f;
 };
 
-// Spring-loaded knob: the further it is deflected from its neutral position, the faster it delivers steps
+// Spring-loaded knob: the further it is deflected from its neutral position, the faster it winds
 class EndlessPotJog {
 public:
 	struct Config {
-		float deadzone;
-		float maxDeflection;
-		float minRate;
-		float maxRate;
-	};
-
-	enum class Event : uint8_t {
-		None,
-		Started, // left the neutral position
-		Released, // back in the neutral position
-		Aborted // was deflected without any movement for so long that this has to be the neutral position
+		float deadzone; // degrees
+		float fullDeflection; // degrees
+		float minSpeed; // multiple of the normal playback speed
+		float maxSpeed;
+		float curve; // exponent
 	};
 
 	explicit EndlessPotJog(const Config &_config)
 		: config(_config) { }
 
 	// The position at the first call is taken as neutral
-	Event update(const float rotation, const uint32_t now) {
+	void update(const float rotation, const uint32_t now) {
 		const float seconds = initialized ? std::min((now - lastUpdate) / 1000.0f, 0.1f) : 0.0f;
 		initialized = true;
 		lastUpdate = now;
@@ -128,33 +122,38 @@ public:
 			if (std::fabs(deflection) < config.deadzone) {
 				// The spring doesn't return to exactly the same position each time: follow it slowly
 				deflection -= deflection * std::min(seconds / neutralFollowSeconds, 1.0f);
-				return Event::None;
+				return;
 			}
 			active = true;
-			pendingSteps = (deflection > 0.0f) ? 1.0f : -1.0f; // respond immediately
-			return Event::Started;
-		}
-
-		if (std::fabs(deflection) < config.deadzone * 0.6f) {
+		} else if (std::fabs(deflection) < config.deadzone * 0.6f) {
 			active = false;
-			pendingSteps = 0.0f;
-			return Event::Released;
-		}
-		if (now - restingSince > restingTimeoutMs) {
+			pendingSeconds = 0.0f;
+			return;
+		} else if (now - restingSince > restingTimeoutMs) {
+			// Nobody holds it that long: it was already deflected when the neutral position was determined
 			reset();
-			return Event::Aborted;
+			return;
 		}
-		const float range = std::max(config.maxDeflection - config.deadzone, 1.0f);
-		const float amount = std::clamp((std::fabs(deflection) - config.deadzone) / range, 0.0f, 1.0f);
-		const float rate = config.minRate + amount * (config.maxRate - config.minRate);
-		pendingSteps += ((deflection > 0.0f) ? rate : -rate) * seconds;
-		return Event::None;
+		// Playback itself already advances by one second per second
+		pendingSeconds += (getSpeed() - 1.0f) * seconds;
 	}
 
-	int32_t takeSteps() {
-		const int32_t steps = static_cast<int32_t>(pendingSteps);
-		pendingSteps -= steps;
-		return steps;
+	// Multiple of the normal playback speed, negative for winding backwards
+	float getSpeed() const {
+		if (!active) {
+			return 1.0f;
+		}
+		const float range = std::max(config.fullDeflection - config.deadzone, 1.0f);
+		const float amount = std::clamp((std::fabs(deflection) - config.deadzone) / range, 0.0f, 1.0f);
+		const float speed = config.minSpeed + (config.maxSpeed - config.minSpeed) * std::pow(amount, config.curve);
+		return (deflection > 0.0f) ? speed : -speed;
+	}
+
+	// Full seconds to jump; the remainder is kept
+	int32_t takeSeconds() {
+		const int32_t seconds = static_cast<int32_t>(pendingSeconds);
+		pendingSeconds -= seconds;
+		return seconds;
 	}
 
 	bool isActive() const {
@@ -164,16 +163,15 @@ public:
 	// Takes the current position as neutral
 	void reset() {
 		active = false;
-		pendingSteps = 0.0f;
+		pendingSeconds = 0.0f;
 		deflection = 0.0f;
 		restingDeflection = 0.0f;
-		restingSince = lastUpdate;
 	}
 
 private:
 	static constexpr float neutralFollowSeconds = 5.0f;
 	static constexpr float restingTolerance = 2.0f;
-	static constexpr uint32_t restingTimeoutMs = 30000;
+	static constexpr uint32_t restingTimeoutMs = 120000;
 
 	const Config config;
 	bool initialized = false;
@@ -182,5 +180,5 @@ private:
 	uint32_t restingSince = 0;
 	float deflection = 0.0f;
 	float restingDeflection = 0.0f;
-	float pendingSteps = 0.0f;
+	float pendingSeconds = 0.0f;
 };

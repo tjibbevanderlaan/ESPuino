@@ -21,9 +21,9 @@ static float taper(float degrees) {
 	return std::clamp((value - 0.02f) / 0.96f, 0.0f, 1.0f);
 }
 
-static bool angleAt(const float degrees, float &angle, const float noise = 0.0f, const float max = 1.0f) {
+static bool angleAt(const float degrees, float &angle, const float noise = 0.0f) {
 	auto wiper = [&](const float d) {
-		return std::min(taper(d) + noise * (rand() / (RAND_MAX / 2.0f) - 1.0f), max);
+		return std::clamp(taper(d) + noise * (rand() / (RAND_MAX / 2.0f) - 1.0f), 0.0f, 1.0f);
 	};
 	const float a = wiper(degrees + 90.0f);
 	const float b = wiper(degrees);
@@ -53,7 +53,7 @@ static void testAngle() {
 }
 
 // Turns the volume knob and returns the number of steps
-static int turn(const float from, const float to, const float perSample, const float noise, const float max = 1.0f) {
+static int turn(const float from, const float to, const float perSample, const float noise) {
 	EndlessPotTracker tracker;
 	EndlessPotStepper stepper(15.0f);
 	int steps = 0;
@@ -61,7 +61,7 @@ static int turn(const float from, const float to, const float perSample, const f
 	for (int i = 0; i <= samples + 5; i++) {
 		float angle;
 		const float position = from + (to - from) * std::min(1.0f, static_cast<float>(i) / samples);
-		CHECK(angleAt(position, angle, noise, max));
+		CHECK(angleAt(position, angle, noise));
 		stepper.add(tracker.update(angle));
 		steps += stepper.getSteps();
 		stepper.clearSteps();
@@ -74,7 +74,6 @@ static void testVolume() {
 		CHECK(std::abs(turn(start, start + 727, 1.0f, 0.005f) - 48) <= 1); // two turns
 		CHECK(std::abs(turn(start, start - 727, 1.0f, 0.005f) + 48) <= 1);
 		CHECK(std::abs(turn(start, start + 727, 60.0f, 0.005f) - 48) <= 1); // fast
-		CHECK(std::abs(turn(start, start + 727, 1.0f, 0.01f, 0.94f) - 48) <= 1); // ESP32's ADC ends at about 3.1 V
 	}
 
 	// Untouched knob with noise, and wiper losing contact for single samples
@@ -98,23 +97,26 @@ static void testVolume() {
 
 struct Jog {
 	EndlessPotJog jog {
-		EndlessPotJog::Config {8.0f, 45.0f, 2.0f, 12.0f}
-	};
+		EndlessPotJog::Config {8.0f, 42.0f, 2.0f, 60.0f, 2.5f}
+	  };
+	EndlessPotTracker tracker;
+	float rest; // electrical angle of the neutral position
 	uint32_t now = 1000;
 	float position = 0.0f;
-	int steps = 0, started = 0, released = 0, aborted = 0;
+	int seconds = 0;
+
+	explicit Jog(const float _rest = 90.0f)
+		: rest(_rest) { }
 
 	void run(const uint32_t ms, const float target) {
 		const uint32_t end = now + ms;
 		while (now < end) {
-			now += 28;
-			const float move = std::clamp(target - position, -10.0f, 10.0f);
-			position += move;
-			const auto event = jog.update(move, now);
-			started += event == EndlessPotJog::Event::Started;
-			released += event == EndlessPotJog::Event::Released;
-			aborted += event == EndlessPotJog::Event::Aborted;
-			steps += jog.takeSteps();
+			now += 28; // four wipers, one per run of the main loop
+			position += std::clamp(target - position, -5.0f, 5.0f);
+			float angle;
+			CHECK(angleAt(rest + position, angle, 0.003f));
+			jog.update(tracker.update(angle), now);
+			seconds += jog.takeSeconds();
 		}
 	}
 };
@@ -122,32 +124,51 @@ struct Jog {
 static void testJog() {
 	Jog full;
 	full.run(500, 0.0f);
-	CHECK(full.started == 0 && full.steps == 0);
+	CHECK(!full.jog.isActive() && full.seconds == 0);
 	full.run(2000, 45.0f);
-	CHECK(full.started == 1 && full.steps >= 21 && full.steps <= 25);
+	CHECK(full.jog.getSpeed() == 60.0f && full.seconds > 105 && full.seconds < 120);
 	full.run(500, 2.0f); // spring doesn't return exactly
-	CHECK(full.released == 1 && !full.jog.isActive());
-	const int before = full.steps;
+	CHECK(!full.jog.isActive());
+	const int before = full.seconds;
 	full.run(60000, 2.0f);
-	CHECK(full.steps == before && full.started == 1);
-	full.run(1000, -45.0f);
-	CHECK(full.started == 2 && full.steps < before - 8);
+	CHECK(full.seconds == before);
+	full.run(2000, -45.0f); // same speed backwards, although playback continues in between
+	CHECK(full.jog.getSpeed() == -60.0f && before - full.seconds > 108 && before - full.seconds < 124);
 
-	Jog slight;
-	slight.run(2000, 10.0f);
-	CHECK(slight.steps >= 4 && slight.steps <= 7);
+	// Speed rises slowly at first: halfway there's far less than half of the speed
+	float previous = 0.0f;
+	for (int deflection = 10; deflection <= 45; deflection += 5) {
+		Jog curve;
+		curve.run(500, 0.0f);
+		curve.run(1000, deflection);
+		CHECK(curve.jog.getSpeed() >= previous);
+		previous = curve.jog.getSpeed();
+		if (deflection == 10) {
+			CHECK(previous < 2.5f);
+		} else if (deflection == 25) {
+			CHECK(previous > 9.0f && previous < 15.0f);
+		}
+	}
 
-	Jog flick; // responds immediately, even to a short flick
-	flick.run(60, -15.0f);
-	flick.run(200, 0.0f);
-	CHECK(flick.steps == -1 && flick.released == 1);
+	// Works for every neutral position
+	for (int rest = 0; rest < 360; rest += 5) {
+		for (int direction = -1; direction <= 1; direction += 2) {
+			Jog jog(rest);
+			jog.run(500, 0.0f);
+			CHECK(!jog.jog.isActive());
+			jog.run(1000, 45.0f * direction);
+			CHECK(jog.jog.getSpeed() * direction > 55.0f);
+			jog.run(500, 0.0f);
+			CHECK(!jog.jog.isActive());
+		}
+	}
 
 	Jog held; // held while switching on: neutral position is wrong at first
 	held.run(500, 0.0f);
-	held.run(29000, 40.0f);
-	CHECK(held.aborted == 0);
+	held.run(119000, 40.0f);
+	CHECK(held.jog.isActive());
 	held.run(3000, 40.0f);
-	CHECK(held.aborted == 1 && !held.jog.isActive());
+	CHECK(!held.jog.isActive());
 }
 
 int main() {

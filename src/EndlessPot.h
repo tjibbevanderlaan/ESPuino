@@ -2,7 +2,6 @@
 
 #include "EndlessPotLogic.h"
 
-void EndlessPot_Init(void);
 void EndlessPot_Cyclic(void);
 
 #ifdef ENDLESS_POT_VOLUME_ENABLE

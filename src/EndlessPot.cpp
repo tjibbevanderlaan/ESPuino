@@ -14,8 +14,7 @@
 // One potentiometer with its two wipers
 struct EndlessPot {
 	const char *name;
-	uint8_t source; // ENDLESS_POT_ADC or ENDLESS_POT_ADS1115
-	uint8_t input[2]; // GPIOs or channels of the ADS1115
+	uint8_t channel[2]; // channels of the ADS1115
 	void (*onRotation)(const float degrees);
 	void (*onLost)(void);
 	float wiper[2] = {}; // relative to supply voltage (0...1)
@@ -35,64 +34,41 @@ static void EndlessPot_VolumeRotation(const float degrees) {
 	#endif
 
 	#ifdef ENDLESS_POT_JOG_ENABLE
-static EndlessPotJog jog({endlessPotJogDeadzone, endlessPotJogMaxDeflection, endlessPotJogMinRate, endlessPotJogMaxRate});
-static bool jogOwnsPreview = false; // the preview can also be used by "hold button + turn volume"
-
-static void EndlessPot_JogCancel(void) {
-	if (jogOwnsPreview) {
-		AudioPlayer_SeekPreviewCancel();
-		jogOwnsPreview = false;
-	}
-}
+static EndlessPotJog jog({endlessPotJogDeadzone, endlessPotJogFullDeflection, endlessPotJogMinSpeed, endlessPotJogMaxSpeed, endlessPotJogCurve});
 
 static void EndlessPot_JogLost(void) {
-	EndlessPot_JogCancel();
 	jog.reset();
 }
 
 static void EndlessPot_JogRotation(const float degrees) {
+	static uint32_t lastJump = 0;
+	const uint32_t now = millis();
 		#ifdef ENDLESS_POT_JOG_REVERSE
-	const EndlessPotJog::Event event = jog.update(-degrees, millis());
+	jog.update(-degrees, now);
 		#else
-	const EndlessPotJog::Event event = jog.update(degrees, millis());
+	jog.update(degrees, now);
 		#endif
-	const int32_t steps = jog.takeSteps();
 
+	if (!jog.isActive()) {
+		return;
+	}
 		#ifdef INCLUDE_ROTARY_IN_CONTROLS_LOCK
 	if (System_AreControlsLocked()) {
-		EndlessPot_JogCancel();
+		jog.takeSeconds();
 		return;
 	}
 		#endif
+	System_UpdateActivityTimer();
 
-	switch (event) {
-		case EndlessPotJog::Event::Started:
-			if (!AudioPlayer_IsSeekPreviewActive()) {
-				AudioPlayer_SeekPreviewStart(); // refuses if there's nothing to seek in
-				jogOwnsPreview = AudioPlayer_IsSeekPreviewActive();
-			}
-			break;
-
-		case EndlessPotJog::Event::Released:
-			if (jogOwnsPreview) {
-				AudioPlayer_SeekPreviewCommit();
-				jogOwnsPreview = false;
-			}
-			break;
-
-		case EndlessPotJog::Event::Aborted:
-			Log_Println("Endless pot: jog didn't move for a long time, using its position as neutral", LOGLEVEL_NOTICE);
-			EndlessPot_JogCancel();
-			break;
-
-		case EndlessPotJog::Event::None:
-			break;
+	if (gPlayProperties.playMode == NO_PLAYLIST || gPlayProperties.pausePlay || gPlayProperties.isWebstream) {
+		jog.takeSeconds(); // nothing to wind
+		return;
 	}
-
-	if (steps != 0) {
-		System_UpdateActivityTimer();
-		if (jogOwnsPreview) {
-			AudioPlayer_SeekPreviewAdjust(steps); // ignored if the track has changed in the meantime
+	if (now - lastJump >= endlessPotJogIntervalMs) {
+		const int32_t seconds = jog.takeSeconds();
+		if (seconds != 0) {
+			lastJump = now;
+			AudioPlayer_AddSeekOffset(static_cast<int16_t>(seconds));
 		}
 	}
 }
@@ -100,10 +76,10 @@ static void EndlessPot_JogRotation(const float degrees) {
 
 static EndlessPot endlessPots[] = {
 	#ifdef ENDLESS_POT_VOLUME_ENABLE
-	{"volume", ENDLESS_POT_VOLUME_SOURCE, {ENDLESS_POT_VOLUME_A, ENDLESS_POT_VOLUME_B}, EndlessPot_VolumeRotation,			   nullptr},
+	{"volume", {ENDLESS_POT_VOLUME_A, ENDLESS_POT_VOLUME_B}, EndlessPot_VolumeRotation,			nullptr},
 	#endif
 	#ifdef ENDLESS_POT_JOG_ENABLE
-	{	 "jog",	ENDLESS_POT_JOG_SOURCE,		{ENDLESS_POT_JOG_A, ENDLESS_POT_JOG_B},	EndlessPot_JogRotation, EndlessPot_JogLost},
+	{	 "jog",		{ENDLESS_POT_JOG_A, ENDLESS_POT_JOG_B},	EndlessPot_JogRotation, EndlessPot_JogLost},
 	#endif
 };
 constexpr uint8_t endlessPotCount = sizeof(endlessPots) / sizeof(endlessPots[0]);
@@ -131,25 +107,6 @@ static void EndlessPot_Evaluate(EndlessPot &pot) {
 	}
 }
 
-// Potentiometers that are directly connected to the ESP32
-static void EndlessPot_ReadAdc(void) {
-	constexpr uint8_t samples = 8;
-	for (EndlessPot &pot : endlessPots) {
-		if (pot.source != ENDLESS_POT_ADC) {
-			continue;
-		}
-		for (uint8_t i = 0; i < 2; i++) {
-			uint32_t sum = 0;
-			for (uint8_t j = 0; j < samples; j++) {
-				sum += analogReadMilliVolts(pot.input[i]);
-			}
-			pot.wiper[i] = sum / (samples * endlessPotSupplyMilliVolts);
-		}
-		EndlessPot_Evaluate(pot);
-	}
-}
-
-	#ifdef ENDLESS_POT_ADS_ENABLE
 extern TwoWire i2cBusTwo;
 
 constexpr uint8_t adsRegisterConversion = 0x00;
@@ -182,7 +139,7 @@ static bool EndlessPot_AdsReadConversion(float &value) {
 }
 
 // Reads one wiper per call. The conversion runs while the main loop does other things, so nothing has to wait for it.
-static void EndlessPot_ReadAds(void) {
+void EndlessPot_Cyclic(void) {
 	static uint8_t current = 0; // potentiometer * 2 + wiper
 	static bool converting = false;
 	static bool available = true;
@@ -210,10 +167,7 @@ static void EndlessPot_ReadAds(void) {
 	}
 
 	if (ok) {
-		while (endlessPots[current / 2].source != ENDLESS_POT_ADS1115) {
-			current = (current + 2) % (endlessPotCount * 2);
-		}
-		ok = EndlessPot_AdsStartConversion(endlessPots[current / 2].input[current % 2]);
+		ok = EndlessPot_AdsStartConversion(endlessPots[current / 2].channel[current % 2]);
 		conversionStartUs = micros();
 		converting = ok;
 	}
@@ -231,24 +185,8 @@ static void EndlessPot_ReadAds(void) {
 		lastErrorMs = millis();
 	}
 }
-	#endif
-
-void EndlessPot_Init(void) {
-	for (const EndlessPot &pot : endlessPots) {
-		Log_Printf(LOGLEVEL_NOTICE, "Endless pot: %s via %s, inputs %u + %u", pot.name, (pot.source == ENDLESS_POT_ADC) ? "ADC" : "ADS1115", pot.input[0], pot.input[1]);
-	}
-}
-
-void EndlessPot_Cyclic(void) {
-	EndlessPot_ReadAdc();
-	#ifdef ENDLESS_POT_ADS_ENABLE
-	EndlessPot_ReadAds();
-	#endif
-}
 
 #else
-void EndlessPot_Init(void) {
-}
 void EndlessPot_Cyclic(void) {
 }
 #endif
