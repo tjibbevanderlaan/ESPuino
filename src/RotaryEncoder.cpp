@@ -7,6 +7,7 @@
 #include "Bluetooth.h"
 #include "Button.h"
 #include "Cmd.h"
+#include "EndlessPot.h"
 #include "Log.h"
 #include "System.h"
 
@@ -16,7 +17,11 @@
 
 // Rotary encoder-configuration
 #ifdef USEROTARY_ENABLE
+	#ifdef ENDLESS_POT_VOLUME_ENABLE
+static EndlessPotEncoder &encoder = gEndlessPotEncoder;
+	#else
 ESP32Encoder encoder;
+	#endif
 // Rotary encoder-helper
 int32_t lastEncoderValue;
 int32_t currentEncoderValue;

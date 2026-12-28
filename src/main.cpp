@@ -10,6 +10,7 @@
 #include "Button.h"
 #include "Cmd.h"
 #include "Common.h"
+#include "EndlessPot.h"
 #include "Ftp.h"
 #include "HallEffectSensor.h"
 #include "IrReceiver.h"
@@ -230,6 +231,7 @@ void loop() {
 		// bluetooth headset mode
 		Bluetooth_Cyclic();
 	}
+	EndlessPot_Cyclic();
 	RotaryEncoder_Cyclic();
 	Ftp_Cyclic();
 	AudioPlayer_Cyclic();
