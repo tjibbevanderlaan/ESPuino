@@ -126,6 +126,22 @@
 			"previewSeekTitle": "Positionsvorschau",
 			"previewSeekHint": "Die komfortablere Variante und für die meisten die bessere Wahl. Sobald du die zugewiesene Taste gedrückt hältst, färbt sich der LED-Ring gelb - noch bevor du überhaupt drehst. Das ist das Zeichen, dass die Vorschau läuft. Beim Drehen springt die eigentliche Wiedergabe dann zunächst gar nicht; stattdessen wandert nur eine blaue Markierung (Cursor) auf die Stelle, zu der gesprungen würde (hast du nur eine einzelne LED statt eines Rings, leuchtet sie währenddessen einfach blau). Erst wenn du die Taste loslässt oder eine Weile nicht mehr drehst, springt die Wiedergabe dorthin. So kannst du eine Stelle in Ruhe ansteuern und dabei zusehen, statt dich blind vor- und zurückzutasten. Die beiden Werte darunter bestimmen, wie lange ESPuino nach der letzten Drehung wartet und wie viele Rasterungen einmal über den ganzen Titel führen. Greift, wenn du einer Dreh-Aktion oben 'Positionsvorschau' zuweist."
 		},
+		"dipswitch": {
+			"title": "DIP-Schalter",
+			"titleExp": "Weist jedem der vier Schalter eine Funktion zu. Die Funktion ist aktiv, solange der Schalter auf ON steht. Die angezeigten Stellungen werden alle zwei Sekunden aktualisiert.",
+			"number": "Schalter",
+			"position": "Stellung",
+			"functionTitle": "Funktion bei ON",
+			"function": {
+				"0": "--",
+				"1": "Nachtmodus",
+				"2": "Bedienung sperren",
+				"3": "Niedrigere Maximallautstärke",
+				"4": "WLAN aus"
+			},
+			"volumeLimit": "Maximallautstärke bei ON (1-21)",
+			"wifiWarning": "Solange ein Schalter mit \"WLAN aus\" auf ON steht, ist diese Weboberfläche nicht erreichbar. Stelle den Schalter auf OFF, damit das WLAN wieder angeht."
+		},
 		"seek": {
 			"title": "Spulen mit den Tasten",
 			"titleExp": "Sprungweite für die Tasten-Aktionen 'Vorspulen' und 'Zurückspulen'.",

@@ -1,8 +1,19 @@
 # DIP switch
 
-An extension of this fork for the ESPuino Complete (rev 5.1): reads the four positions of a DIP switch. The settings are at the end of `src/settings-extensions.h`.
+An extension of this fork for the ESPuino Complete (rev 5.1): a DIP switch with four positions, each with a function that can be chosen in the web interface. The pins are defined in `src/settings-extensions.h`.
 
-The positions are only read and logged so far; no function is assigned to them yet. Code can query them with `DipSwitch_IsOn(1)` to `DipSwitch_IsOn(4)`, from `DipSwitch_Init()` in `setup()` onwards.
+## Functions
+
+Each switch gets a function in the web interface: General -> tab with the buttons and the encoder -> DIP switch. The current positions are shown there as well. A function is active as long as at least one switch it's assigned to is ON, also after a restart.
+
+| Function | While ON |
+| --- | --- |
+| Night mode | same as the existing night mode: dims the LEDs and, if enabled in the settings, limits the volume. It can't be left with a card or button. A running sleep timer keeps its night mode when the switch is set to OFF. |
+| Lock controls | buttons, volume knob and jog are locked. Ejecting a card still pauses playback. |
+| Lower maximum volume | limits the volume to the value set below the table. A lower limit (e.g. for headphones) still applies. The volume isn't raised again when the switch is set to OFF. |
+| WiFi off | WiFi and with it the web interface are off, and a running web stream stops. OFF brings WiFi back, unless it's disabled in another way. |
+
+Changes take effect about one second after saving. Code can query the positions with `DipSwitch_IsOn(1)` to `DipSwitch_IsOn(4)` and the functions with `DipSwitch_IsActive()`.
 
 ## Wiring
 

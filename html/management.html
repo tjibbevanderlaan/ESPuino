@@ -1815,6 +1815,85 @@
 						</div>
 						</fieldset>
 					</div>
+					<div class="col-md-12 mb-4" id="dipSwitchConfig" style="display:none">
+						<fieldset>
+							<legend class="w-auto"><span data-i18n="settingsex.dipswitch.title"></span>&nbsp;<a
+									class="link-secondary" data-bs-toggle="popover"
+									data-i18n="[data-bs-content]settingsex.dipswitch.titleExp" tabindex="0"><i
+										class="fas fa-circle-question"></i></a></legend>
+						<div class="settings-group-card">
+							<div class="table-responsive">
+								<table class="table table-sm align-middle">
+									<thead>
+										<tr>
+											<th data-i18n="settingsex.dipswitch.number"></th>
+											<th data-i18n="settingsex.dipswitch.position"></th>
+											<th data-i18n="settingsex.dipswitch.functionTitle"></th>
+										</tr>
+									</thead>
+									<tbody>
+										<tr>
+											<td><label for="dipFunction1">1</label></td>
+											<td><span class="badge bg-secondary" id="dipPosition1">--</span></td>
+											<td><select class="form-select" id="dipFunction1" onchange="updateDipSwitchSettings()">
+													<option value="0" data-i18n="settingsex.dipswitch.function.0"></option>
+													<option value="1" data-i18n="settingsex.dipswitch.function.1"></option>
+													<option value="2" data-i18n="settingsex.dipswitch.function.2"></option>
+													<option value="3" data-i18n="settingsex.dipswitch.function.3"></option>
+													<option value="4" data-i18n="settingsex.dipswitch.function.4"></option>
+												</select></td>
+										</tr>
+										<tr>
+											<td><label for="dipFunction2">2</label></td>
+											<td><span class="badge bg-secondary" id="dipPosition2">--</span></td>
+											<td><select class="form-select" id="dipFunction2" onchange="updateDipSwitchSettings()">
+													<option value="0" data-i18n="settingsex.dipswitch.function.0"></option>
+													<option value="1" data-i18n="settingsex.dipswitch.function.1"></option>
+													<option value="2" data-i18n="settingsex.dipswitch.function.2"></option>
+													<option value="3" data-i18n="settingsex.dipswitch.function.3"></option>
+													<option value="4" data-i18n="settingsex.dipswitch.function.4"></option>
+												</select></td>
+										</tr>
+										<tr>
+											<td><label for="dipFunction3">3</label></td>
+											<td><span class="badge bg-secondary" id="dipPosition3">--</span></td>
+											<td><select class="form-select" id="dipFunction3" onchange="updateDipSwitchSettings()">
+													<option value="0" data-i18n="settingsex.dipswitch.function.0"></option>
+													<option value="1" data-i18n="settingsex.dipswitch.function.1"></option>
+													<option value="2" data-i18n="settingsex.dipswitch.function.2"></option>
+													<option value="3" data-i18n="settingsex.dipswitch.function.3"></option>
+													<option value="4" data-i18n="settingsex.dipswitch.function.4"></option>
+												</select></td>
+										</tr>
+										<tr>
+											<td><label for="dipFunction4">4</label></td>
+											<td><span class="badge bg-secondary" id="dipPosition4">--</span></td>
+											<td><select class="form-select" id="dipFunction4" onchange="updateDipSwitchSettings()">
+													<option value="0" data-i18n="settingsex.dipswitch.function.0"></option>
+													<option value="1" data-i18n="settingsex.dipswitch.function.1"></option>
+													<option value="2" data-i18n="settingsex.dipswitch.function.2"></option>
+													<option value="3" data-i18n="settingsex.dipswitch.function.3"></option>
+													<option value="4" data-i18n="settingsex.dipswitch.function.4"></option>
+												</select></td>
+										</tr>
+									</tbody>
+								</table>
+							</div>
+							<div class="row mb-2 align-items-center" id="dipVolumeLimitRow" style="display:none">
+								<div class="col-sm-4">
+									<label for="dipVolumeLimit" class="col-form-label"
+										data-i18n="settingsex.dipswitch.volumeLimit"></label>
+								</div>
+								<div class="col-sm-8">
+									<input type="number" class="form-control" id="dipVolumeLimit" name="dipVolumeLimit"
+										min="1" max="21" step="1" value="10" required>
+								</div>
+							</div>
+							<div class="alert alert-warning mb-0" id="dipWifiWarning" style="display:none"
+								data-i18n="settingsex.dipswitch.wifiWarning"></div>
+						</div>
+						</fieldset>
+					</div>
 					<div class="col-md-12 mb-4" id="seekButtonsConfig">
 						<fieldset>
 							<legend class="w-auto"><span data-i18n="settingsex.seek.title"></span>&nbsp;<a
@@ -4612,6 +4691,35 @@
 			}
 		}
 
+		function updateDipSwitchSettings() {
+			const functions = [1, 2, 3, 4].map(i => $('#dipFunction' + i).val());
+			$('#dipVolumeLimitRow').toggle(functions.includes('3'));
+			const volumeLimit = document.getElementById('dipVolumeLimit');
+			if (!functions.includes('3') && !volumeLimit.validity.valid) {
+				volumeLimit.value = 10; // an invalid value would block saving, although the field is hidden
+			}
+			$('#dipWifiWarning').toggle(functions.includes('4'));
+		}
+
+		function showDipSwitchPositions(positions) {
+			(positions || []).forEach((on, i) => {
+				$('#dipPosition' + (i + 1)).text(on ? 'ON' : 'OFF').toggleClass('bg-success', on).toggleClass('bg-secondary', !on);
+			});
+		}
+
+		// Keeps the displayed positions up to date as long as they're visible
+		setInterval(async function () {
+			if (document.hidden || document.getElementById('dipSwitchConfig').offsetParent === null) {
+				return;
+			}
+			try {
+				const response = await fetch("http://" + host + "/settings?section=dipswitch");
+				showDipSwitchPositions((await response.json()).dipswitch.positions);
+			} catch (err) {
+				console.warn("Reading the DIP switch failed:", err);
+			}
+		}, 2000);
+
 		async function fillSettings(settings) {
 			if (!settings) {
 				return false;
@@ -4725,6 +4833,15 @@
 				$('#rotaryReverse').prop('checked', rotarySettings.reverse);
 				$('#seekPrevDelay').val(rotarySettings.seekPrevDelay);
 				$('#seekPrevSweep').val(rotarySettings.seekPrevSweep);
+			}
+			// DIP switch
+			let dipSwitchSettings = settings.dipswitch;
+			if (dipSwitchSettings) {
+				document.getElementById("dipSwitchConfig").style.display = null;
+				dipSwitchSettings.functions.forEach((value, i) => $('#dipFunction' + (i + 1)).val(value));
+				$('#dipVolumeLimit').val(dipSwitchSettings.volumeLimit);
+				showDipSwitchPositions(dipSwitchSettings.positions);
+				updateDipSwitchSettings();
 			}
 			// buttons
 			let buttonSettings = settings.buttons;
@@ -5386,6 +5503,12 @@
 					seekPrevSweep: Number($('#seekPrevSweep').val())
 				}
 			};
+			if (document.getElementById("dipSwitchConfig").style.display !== "none") {
+				myObj.dipswitch = {
+					functions: [1, 2, 3, 4].map(i => Number($('#dipFunction' + i).val())),
+					volumeLimit: Number($('#dipVolumeLimit').val())
+				};
+			}
 			// fill LED control colors
 			for (var i = 0; i < myObj.led.numControl; i++) {
 				var element = document.getElementById('controlColor' + i);

@@ -126,6 +126,22 @@
 			"previewSeekTitle": "Seek preview",
 			"previewSeekHint": "The more comfortable variant and the better choice for most people. As soon as you hold the assigned button down, the LED ring turns yellow - before you even start turning. That is the signal that the preview is running. Turning then does not move the actual playback at first; instead only a blue marker (cursor) travels to the spot that would be jumped to (if you have a single LED instead of a ring, it simply lights up blue while the preview is running). Playback only jumps there once you release the button or stop turning for a moment. That lets you take your time aiming at a spot and watch what you are doing, instead of feeling your way back and forth blindly. The two values below set how long ESPuino waits after the last turn and how many detents it takes to sweep across the whole track. Applies when you assign 'seek preview' to a turn action above."
 		},
+		"dipswitch": {
+			"title": "DIP switch",
+			"titleExp": "Assigns a function to each of the four switches. The function is active as long as the switch is ON. The positions shown here are updated every two seconds.",
+			"number": "Switch",
+			"position": "Position",
+			"functionTitle": "Function while ON",
+			"function": {
+				"0": "--",
+				"1": "Night mode",
+				"2": "Lock controls",
+				"3": "Lower maximum volume",
+				"4": "WiFi off"
+			},
+			"volumeLimit": "Maximum volume while ON (1-21)",
+			"wifiWarning": "While a switch with \"WiFi off\" is ON, this web interface can't be reached. Set the switch to OFF to get WiFi back."
+		},
 		"seek": {
 			"title": "Seeking with the buttons",
 			"titleExp": "Seek step for the button actions 'seek forwards' and 'seek backwards'.",
