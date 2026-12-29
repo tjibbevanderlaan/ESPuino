@@ -4,6 +4,7 @@
 #include "Wlan.h"
 
 #include "AudioPlayer.h"
+#include "DipSwitch.h"
 #include "Log.h"
 #include "MemX.h"
 #include "Mqtt.h"
@@ -360,7 +361,7 @@ void connectToKnownNetwork(const WiFiSettings &settings, const uint8_t *bssid = 
 }
 
 void handleWifiStateInit() {
-	if (!wifiEnabled) {
+	if (!wifiEnabled || DipSwitch_IsActive(DipSwitchFunction::WifiOff)) {
 		wifiState = WIFI_STATE_END;
 		return;
 	}
@@ -1018,6 +1019,19 @@ void writeWifiStatusToNVS(bool wifiStatus) {
 	}
 
 	// go to init state again to handle new 'wifiEnabled'
+	wifiState = WIFI_STATE_INIT;
+}
+
+// Call after DipSwitchFunction::WifiOff has changed. The setting in NVS stays as it is.
+void Wlan_ApplyEnabled(void) {
+	if (DipSwitch_IsActive(DipSwitchFunction::WifiOff)) {
+		Log_Println("WiFi is switched off by the DIP switch", LOGLEVEL_NOTICE);
+		if (gPlayProperties.isWebstream) {
+			AudioPlayer_SetTrackControl(STOP);
+		}
+	} else {
+		Log_Println("WiFi is no longer switched off by the DIP switch", LOGLEVEL_NOTICE);
+	}
 	wifiState = WIFI_STATE_INIT;
 }
 

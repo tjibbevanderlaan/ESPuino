@@ -6,6 +6,7 @@
 #include "Audio.h"
 #include "AudioPlayer.h"
 #include "Bluetooth.h"
+#include "DipSwitch.h"
 #include "Ftp.h"
 #include "Led.h"
 #include "Log.h"
@@ -187,7 +188,7 @@ void System_ToggleLockControls(void) {
 }
 
 bool System_AreControlsLocked(void) {
-	return System_LockControls;
+	return System_LockControls || DipSwitch_IsActive(DipSwitchFunction::LockControls);
 }
 
 void System_IndicateError(void) {

@@ -7,6 +7,7 @@
 #include "Bluetooth.h"
 #include "Cmd.h"
 #include "Common.h"
+#include "DipSwitch.h"
 #include "EnumUtils.h"
 #include "Led.h"
 #include "Log.h"
@@ -701,10 +702,15 @@ uint8_t AudioPlayer_GetMaxVolume(void) {
 	// into it: that variable is recomputed from the speaker/headphone limits whenever the settings are
 	// saved, a headphone is (un)plugged or the amps are set up, which would silently drop the cap.
 	// Taking the minimum also keeps the lower headphone limit winning while headphones are connected.
+	uint8_t maxVolume = AudioPlayer_MaxVolume;
 	if (AudioPlayer_NightVolumeCap) {
-		return std::min(AudioPlayer_MaxVolume, AudioPlayer_NightVolumeCap);
+		maxVolume = std::min(maxVolume, AudioPlayer_NightVolumeCap);
 	}
-	return AudioPlayer_MaxVolume;
+	// Same for the limit of the DIP switch. Always leaves at least one step above the minimum.
+	if (DipSwitch_IsActive(DipSwitchFunction::LimitVolume)) {
+		maxVolume = std::min<uint8_t>(maxVolume, std::max<uint8_t>(DipSwitch_GetVolumeLimit(), AudioPlayer_MinVolume + 1));
+	}
+	return maxVolume;
 }
 
 void AudioPlayer_SetMaxVolume(uint8_t value) {

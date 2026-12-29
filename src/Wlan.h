@@ -136,6 +136,7 @@ bool Wlan_SetApTimeoutMinutes(uint32_t);
 bool Wlan_IsConnected(void);
 void Wlan_SetPowerSave(bool enabled);
 void Wlan_ToggleEnable(void);
+void Wlan_ApplyEnabled(void);
 String Wlan_GetIpAddress(void);
 int8_t Wlan_GetRssi(void);
 bool Wlan_ConnectionTryInProgress(void);

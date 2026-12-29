@@ -11,6 +11,7 @@
 #include "Button.h"
 #include "Cmd.h"
 #include "Common.h"
+#include "DipSwitch.h"
 #include "ESPAsyncWebServer.h"
 #include "EnumUtils.h"
 #include "Ftp.h"
@@ -1012,6 +1013,12 @@ WebsocketCodeType JSONToSettings(JsonObject doc) {
 		}
 		RotaryEncoder_Init();
 	}
+	if (doc["dipswitch"].is<JsonObject>()) {
+		if (!DipSwitch_SaveSettings(doc["dipswitch"].as<JsonObject>())) {
+			Log_Printf(LOGLEVEL_ERROR, webSaveSettingsError, "dipswitch");
+			return WebsocketCodeType::Error;
+		}
+	}
 	if (doc["battery"].is<JsonObject>()) {
 		// Battery settings
 		if (gPrefsSettings.putFloat("wLowVoltage", doc["battery"]["warnLowVoltage"].as<float>()) == 0 || gPrefsSettings.putFloat("vIndicatorLow", doc["battery"]["indicatorLow"].as<float>()) == 0 || gPrefsSettings.putFloat("vIndicatorHigh", doc["battery"]["indicatorHi"].as<float>()) == 0 || gPrefsSettings.putFloat("wCritVoltage", doc["battery"]["criticalVoltage"].as<float>()) == 0 || gPrefsSettings.putFloat("offsetVoltage", doc["battery"]["offsetVoltage"].as<float>()) == 0 || gPrefsSettings.putBool("shutdownBatCrit", doc["battery"]["shutdownOnCritical"].as<bool>()) == 0 || gPrefsSettings.putUInt("vCheckIntv", doc["battery"]["voltageCheckInterval"].as<uint8_t>()) == 0) {
@@ -1424,6 +1431,11 @@ static void settingsToJSON(JsonObject obj, const String section) {
 		rotaryObj["seekPrevDelay"].set(gPrefsSettings.getUShort("seekPrevDelay", 2000)); // ms idle before a CMD_SEEK_PREVIEW gesture auto-commits
 		rotaryObj["seekPrevSweep"].set(gPrefsSettings.getUChar("seekPrevSweep", 40)); // encoder detents for a full 0->100% sweep
 	}
+#ifdef DIP_SWITCH_ENABLE
+	if ((section == "") || (section == "dipswitch")) {
+		DipSwitch_SettingsToJson(obj["dipswitch"].to<JsonObject>());
+	}
+#endif
 	// playlist
 	if ((section == "") || (section == "playlist")) {
 		JsonObject playlistObj = obj["playlist"].to<JsonObject>();
@@ -1543,6 +1555,9 @@ static void settingsToJSON(JsonObject obj, const String section) {
 		rotarySettings["reverse"].set(false); // REVERSE_ROTARY
 		rotarySettings["seekPrevDelay"].set(2000);
 		rotarySettings["seekPrevSweep"].set(40);
+#endif
+#ifdef DIP_SWITCH_ENABLE
+		DipSwitch_DefaultsToJson(defaultsObj["dipswitch"].to<JsonObject>());
 #endif
 		JsonObject playlistSettings = defaultsObj["playlist"].to<JsonObject>();
 		playlistSettings["sortMode"].set(EnumUtils::underlying_value(AUDIOPLAYER_PLAYLIST_SORT_MODE_DEFAULT));
