@@ -2,7 +2,7 @@
 #pragma once
 
 // Own additions of this fork, kept out of the upstream settings-files so that updates merge easily.
-// Included at the very end of settings.h. Documentation: docs/endless-potentiometers.md, docs/card-switch.md
+// Included at the very end of settings.h. Documentation: docs/endless-potentiometers.md, docs/card-switch.md and docs/dip-switch.md
 
 //################## Endless potentiometers ##########################
 // For potentiometers without end stops and with two wipers that are 90 degrees apart (e.g. Alpha RV112FF-40B1).
@@ -37,6 +37,24 @@ constexpr uint32_t endlessPotJogIntervalMs = 400;		// Minimum time between two j
 #endif
 #if defined(ENDLESS_POT_JOG_A) && defined(ENDLESS_POT_JOG_B)
 	#define ENDLESS_POT_JOG_ENABLE
+#endif
+
+//################## DIP switch ######################################
+// Four switches between a pin and GND, connected to the Ext-Conn (J4). Documentation: docs/dip-switch.md
+#if (HAL == 6)	// ESPuino complete
+	#define DIP_SWITCH_ENABLE			// Comment out if there's none
+#endif
+
+#ifdef DIP_SWITCH_ENABLE
+	// GPIO or channel of the port-expander (100...115)
+	#define DIP_SWITCH_1			111		// J4 pin 7
+	#define DIP_SWITCH_2			109		// J4 pin 8
+	#define DIP_SWITCH_3			32		// J4 pin 5
+	#define DIP_SWITCH_4			5		// J4 pin 1
+
+	#if defined(HALLEFFECT_SENSOR_ENABLE) || defined(IR_CONTROL_ENABLE) || defined(BUTTONS_LED)
+		#error "The DIP switch uses the pins of the hall sensor (GPIO 32), the IR receiver (GPIO 5) and BUTTONS_LED (109)"
+	#endif
 #endif
 
 //################## Card switch ##########################
