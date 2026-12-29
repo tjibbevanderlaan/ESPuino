@@ -2,7 +2,7 @@
 #pragma once
 
 // Own additions of this fork, kept out of the upstream settings-files so that updates merge easily.
-// Included at the very end of settings.h. Documentation: docs/endless-potentiometers.md
+// Included at the very end of settings.h. Documentation: docs/endless-potentiometers.md, docs/card-switch.md
 
 //################## Endless potentiometers ##########################
 // For potentiometers without end stops and with two wipers that are 90 degrees apart (e.g. Alpha RV112FF-40B1).
@@ -37,4 +37,22 @@ constexpr uint32_t endlessPotJogIntervalMs = 400;		// Minimum time between two j
 #endif
 #if defined(ENDLESS_POT_JOG_A) && defined(ENDLESS_POT_JOG_B)
 	#define ENDLESS_POT_JOG_ENABLE
+#endif
+
+//################## Card switch ##########################
+// Switch in the card slot that is closed as long as a card is inserted. The RFID-reader (PN5180 only) starts reading
+// when the switch closes, and playback pauses as soon as it opens. Comment out CARD_SWITCH if there's none.
+#if (HAL == 6)	// ESPuino complete
+	#define CARD_SWITCH				103		// Connector J8 (button 4), which is no longer available as a button then
+#endif
+
+constexpr bool cardSwitchInsertedLevel = false;			// Level with a card inserted: false = connected to GND, true = open
+constexpr uint32_t cardSwitchDebounceMs = 30;			// Time the switch has to be stable
+
+#ifdef CARD_SWITCH
+	#define CARD_SWITCH_ENABLE
+	#if (BUTTON_4 == CARD_SWITCH)
+		#undef BUTTON_4
+		#define BUTTON_4			99		// not a button anymore
+	#endif
 #endif
