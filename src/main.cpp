@@ -10,6 +10,7 @@
 #include "Button.h"
 #include "Cmd.h"
 #include "Common.h"
+#include "DipSwitch.h"
 #include "EndlessPot.h"
 #include "Ftp.h"
 #include "HallEffectSensor.h"
@@ -143,6 +144,7 @@ void setup() {
 
 	// Needs i2c first if port-expander is used
 	Port_Init();
+	DipSwitch_Init();
 
 	// If port-expander is used, port_init has to be called first, as power can be (possibly) done by port-expander
 	Power_Init();
@@ -232,6 +234,7 @@ void loop() {
 		Bluetooth_Cyclic();
 	}
 	EndlessPot_Cyclic();
+	DipSwitch_Cyclic();
 	RotaryEncoder_Cyclic();
 	Ftp_Cyclic();
 	AudioPlayer_Cyclic();
