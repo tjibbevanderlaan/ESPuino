@@ -8,6 +8,7 @@
 #include "Battery.h"
 #include "Bluetooth.h"
 #include "Button.h"
+#include "CardSwitch.h"
 #include "Cmd.h"
 #include "Common.h"
 #include "DipSwitch.h"
@@ -240,6 +241,7 @@ void loop() {
 	AudioPlayer_Cyclic();
 	Battery_Cyclic();
 	Button_Cyclic();
+	CardSwitch_Cyclic();
 	System_Cyclic();
 	Rfid_PreferenceLookupHandler();
 

@@ -260,5 +260,5 @@
 	#endif
 
 	#endif //settings_override
-	#include "settings-extensions.h"                          // Own additions of this fork (endless potentiometers)
+	#include "settings-extensions.h"                          // Own additions of this fork (endless potentiometers, card switch)
 #endif
