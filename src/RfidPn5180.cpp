@@ -4,6 +4,8 @@
 #include "RfidPn5180.h"
 
 #include "AudioPlayer.h"
+#include "CardSwitch.h"
+#include "CardSwitchLogic.h"
 #include "HallEffectSensor.h"
 #include "Log.h"
 #include "MemX.h"
@@ -279,6 +281,28 @@ void RfidPn5180_Task(void *parameter) {
 				vTaskDelay(portTICK_PERIOD_MS * 100u); // there's no way back if shutdown was initiated
 			}
 		}
+	#ifdef CARD_SWITCH_ENABLE
+		// The switch in the card slot tells whether there's a card: only read after a card was inserted, and
+		// only until it was read once. Playback is paused by CardSwitch_Cyclic() as soon as it is ejected.
+		static CardSwitchReadGate readGate;
+		if (RFID_PN5180_STATE_INIT != stateMachine) {
+			const CardSwitchReadGate::Action action = readGate.update(CardSwitch_GetInsertion());
+			if (action == CardSwitchReadGate::Action::Start) {
+				memset(lastCardId, 0, sizeof(lastCardId));
+				lastTimeDetected14443 = 0;
+				lastTimeDetected15693 = 0;
+				cardAppliedCurrentRun = false;
+				cardAppliedLastRun = false;
+				silentHealActive = false;
+				stateMachine = RFID_PN5180_NFC14443_STATE_RESET;
+			} else if (action == CardSwitchReadGate::Action::Stop) {
+				nfc14443.reset(); // also switches the RF-field off
+				continue;
+			} else if (action == CardSwitchReadGate::Action::Idle) {
+				continue;
+			}
+		}
+	#endif
 		String cardIdString;
 		bool cardReceived = false;
 		bool sameCardReapplied = false;
@@ -454,6 +478,11 @@ void RfidPn5180_Task(void *parameter) {
 
 		// send card to queue
 		if (cardReceived) {
+	#ifdef CARD_SWITCH_ENABLE
+			if (!readGate.setCardRead(CardSwitch_GetInsertion())) {
+				continue; // ejected while it was being read
+			}
+	#endif
 			memcpy(cardId, uid, cardIdSize);
 
 			// check for different card id
